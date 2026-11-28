@@ -39,7 +39,7 @@
                },
     "plugins":  {
                     "updater":  {
-                                    "pubkey":  "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDc1MEY2RjQzRjA0MjhCMDUKUldRRmkwTHdRMjhQZGJJam9zT1NwcW83L1V4ckJvbkQzQ0FYVFZ6MGRpa1N2NVFkUHk1dW14c1AK",
+                                    "pubkey":  "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDZDMzNFMjYyRjFGRDhFRUYKUldUdmp2M3hZdUl6YkIvQjgzKzJZNmZFeWloeGxvTFBJY2NWZVNUa3ZmaG0yd2M2Wko5dmtLVzkK",
                                     "endpoints":  [
                                                       "https://github.com/youzhiqingw/cursor-byok/releases/latest/download/latest.json"
                                                   ],
