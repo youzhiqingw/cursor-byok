@@ -161,6 +161,10 @@ pub fn api_router(service: ControlService) -> Router {
             post(plugins::oauth_begin),
         )
         .route(
+            "/__byok-api__/api/plugins/{plugin_id}/resources/{resource_type}/form/{method_id}",
+            post(plugins::form_submit),
+        )
+        .route(
             "/__byok-api__/api/plugins/{plugin_id}/resources/{resource_type}/import",
             post(plugins::import),
         )
@@ -195,6 +199,10 @@ pub fn api_router(service: ControlService) -> Router {
         .route(
             "/__byok-api__/api/settings/ports",
             get(settings::get_ports).put(settings::update_ports),
+        )
+        .route(
+            "/__byok-api__/api/settings/external-api",
+            get(settings::get_external_api).put(settings::update_external_api),
         )
         .route(
             "/__byok-api__/api/settings/storage/statistics",

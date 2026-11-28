@@ -1,6 +1,12 @@
 name: Release desktop app
 
 on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing unpublished release tag to build
+        required: true
+        type: string
   push:
     tags:
       - "v*"
@@ -11,7 +17,7 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: desktop-release
@@ -20,28 +26,32 @@ concurrency:
 jobs:
   prepare:
     name: Prepare release
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
       should_publish: ${{ steps.release.outputs.should_publish }}
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          ref: ${{ inputs.tag || github.ref_name }}
 
       - name: Verify release author
         env:
           REPOSITORY_OWNER: ${{ github.repository_owner }}
         shell: bash
         run: |
-          if [[ "${GITHUB_ACTOR}" != "${REPOSITORY_OWNER}" ]]; then
+          if [[ "${GITHUB_ACTOR}" != "${REPOSITORY_OWNER}" || "${GITHUB_TRIGGERING_ACTOR}" != "${REPOSITORY_OWNER}" ]]; then
             echo "Only ${REPOSITORY_OWNER} may publish a release" >&2
             exit 1
           fi
 
       - name: Read and verify app version
         id: version
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         shell: bash
         run: |
           if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
@@ -63,19 +73,30 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.version.outputs.version }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         shell: bash
         run: |
-          state=$(gh release view "v${VERSION}" --json isDraft --jq 'if .isDraft then "draft" else "published" end' 2>/dev/null || true)
+          state=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq '.[] | select(.tag_name == env.RELEASE_TAG) | if .draft then "draft" else "published" end')
           if [[ "${state}" = "published" ]]; then
-            echo "Version ${VERSION} is already published; nothing to do."
-            echo "should_publish=false" >> "${GITHUB_OUTPUT}"
-          else
-            echo "should_publish=true" >> "${GITHUB_OUTPUT}"
+            echo "Version ${VERSION} is already published; use a new version." >&2
+            exit 1
           fi
+          echo "should_publish=true" >> "${GITHUB_OUTPUT}"
+
+  checks:
+    name: Release checks
+    needs: prepare
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ needs.prepare.outputs.commit }}
 
   publish:
     name: Publish (${{ matrix.platform }})
-    needs: prepare
+    needs: [prepare, checks]
+    permissions:
+      contents: write
+    timeout-minutes: 90
     if: needs.prepare.outputs.should_publish == 'true'
     strategy:
       fail-fast: false
@@ -83,7 +104,7 @@ jobs:
       matrix:
         include:
           - platform: linux-x86_64
-            os: ubuntu-22.04
+            os: ubuntu-24.04
             args: ""
             target: ""
           - platform: windows-x86_64
@@ -102,7 +123,9 @@ jobs:
     runs-on: ${{ matrix.os }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
 
       - name: Install Linux system dependencies
         if: matrix.platform == 'linux-x86_64'
@@ -110,17 +133,17 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
 
       - name: Install Rust target
         if: matrix.target != ''
         run: rustup target add ${{ matrix.target }}
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: ". -> target"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
@@ -130,7 +153,7 @@ jobs:
         working-directory: apps/desktop
         run: npm ci
 
-      - uses: tauri-apps/tauri-action@v1
+      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -182,7 +205,10 @@ jobs:
     name: Publish GitHub Release
     needs: [prepare, publish]
     if: needs.prepare.outputs.should_publish == 'true' && needs.publish.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 

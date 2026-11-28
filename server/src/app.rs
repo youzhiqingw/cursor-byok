@@ -52,6 +52,17 @@ impl App {
             config.provider_request_timeout,
             config.provider_stream_idle_timeout,
         ));
+        let byok = api::byok::router(
+            store.clone(),
+            plugins.clone(),
+            provider.clone(),
+            Some(api::byok::NativeForwarder::new(
+                store.clone(),
+                clients.clone(),
+                config.provider_request_timeout,
+                config.provider_stream_idle_timeout,
+            )),
+        );
         let registry = TransportRegistry::with_plugins(
             store.clone(),
             provider.clone(),
@@ -69,7 +80,7 @@ impl App {
             config.app_version.clone(),
         )?;
         let harness = control.cursor_harness().clone();
-        let mut router = api::router(registry.clone(), clients)?;
+        let mut router = api::router(registry.clone(), clients)?.merge(byok);
         router = match &config.console {
             Some(ConsoleSource::Directory(directory)) => {
                 router.merge(control::web_router(control.clone(), directory))
@@ -132,6 +143,12 @@ impl App {
         let address = listener.local_addr()?;
         self.registry.web_cache().set_service_addr(address);
         self.harness.set_backend_addr(address);
+        let harness = self.harness.clone();
+        tokio::spawn(async move {
+            if let Err(error) = harness.restore_if_enabled().await {
+                tracing::warn!(%error, "failed to restore Cursor harness on startup");
+            }
+        });
         tracing::info!(%address, "cursor server listening");
         let registry = self.registry;
         let harness = self.harness;

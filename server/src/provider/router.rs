@@ -184,6 +184,8 @@ fn event_name(event: &super::ModelEvent) -> &'static str {
         super::ModelEvent::ThinkingStart => "ThinkingStart",
         super::ModelEvent::ThinkingDelta(_) => "ThinkingDelta",
         super::ModelEvent::ThinkingEnd => "ThinkingEnd",
+        super::ModelEvent::ThinkingSignature(_) => "ThinkingSignature",
+        super::ModelEvent::RedactedThinking(_) => "RedactedThinking",
         super::ModelEvent::ToolCallStart { .. } => "ToolCallStart",
         super::ModelEvent::ToolCallArgumentsDelta { .. } => "ToolCallArgsDelta",
         super::ModelEvent::ToolCallEnd { .. } => "ToolCallEnd",
@@ -308,7 +310,7 @@ fn root_error_message(error: &(dyn std::error::Error + 'static)) -> String {
     current.to_string()
 }
 
-fn custom_headers(
+pub(crate) fn custom_headers(
     value: &serde_json::Value,
     conversation_id: &str,
 ) -> Result<reqwest::header::HeaderMap> {
