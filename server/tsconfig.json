@@ -1,0 +1,27 @@
+{
+  // 插件与插件 SDK 是 Deno 代码:运行时由 src/plugin/sdk/import-map.json 解析
+  // "cursor-byok:*" 说明符(worker.rs 以 --import-map 传给 Deno 子进程)。
+  // 这里给出同一份映射,让编辑器的 TypeScript 服务与 tsc 也能解析这些说明符。
+  // Deno 运行时入口(worker.ts、collect.ts)与 Deno 测试(*_test.ts)只用 Deno
+  // 运行,不在此工程内。
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "paths": {
+      "cursor-byok:plugin": ["./src/plugin/sdk/plugin.ts"],
+      "cursor-byok:provider": ["./src/plugin/sdk/provider.ts"],
+      "cursor-byok:model": ["./src/plugin/sdk/model.ts"],
+      "cursor-byok:resource": ["./src/plugin/sdk/resource.ts"],
+      "cursor-byok:protocol/openai-chat": ["./src/plugin/sdk/protocol/openai_chat.ts"],
+      "cursor-byok:protocol/openai-responses": ["./src/plugin/sdk/protocol/openai_responses.ts"]
+    }
+  },
+  "include": ["src/plugin/sdk/**/*.ts", "plugins/build-in/**/*.ts"],
+  "exclude": ["src/plugin/sdk/worker.ts", "src/plugin/sdk/collect.ts", "**/*_test.ts"]
+}

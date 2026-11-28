@@ -4,6 +4,7 @@ import huoshanIcon from "../assets/provider-icons/huoshan.png";
 import kimiIcon from "../assets/provider-icons/kimi.svg";
 import minimaxIcon from "../assets/provider-icons/minimax.svg";
 import zhipuIcon from "../assets/provider-icons/zhipu.svg";
+import qwenIcon from "../assets/provider-icons/qwen.svg";
 import { defaultCustomHeaders } from "./modelDefaults";
 
 export interface ModelPresetEntry {
@@ -121,6 +122,20 @@ export const modelPresets: ModelPreset[] = [
     models: [
       entry("MiniMax-M3", "MiniMax M3", 1000000, 65536),
       entry("MiniMax-M2.7", "MiniMax M2.7", 205000, 32768),
+    ],
+  },
+  {
+    key: "qwen",
+    name: "通义千问 (Qwen)",
+    icon: qwenIcon,
+    keyHint: "bailian.console.aliyun.com → API-KEY 管理页面",
+    endpoints: {
+      anthropic: anthropic("https://dashscope.aliyuncs.com/apps/anthropic"),
+      openai: openaiChat("https://dashscope.aliyuncs.com/compatible-mode/v1"),
+    },
+    models: [
+      entry("qwen3-max", "Qwen3 Max", 1000000, 32768),
+      entry("qwen3-coder", "Qwen3 Coder", 1000000, 32768),
     ],
   },
 ];
