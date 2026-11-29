@@ -91,18 +91,27 @@ function modelEntries(body: unknown): Record<string, unknown>[] {
   });
 }
 
-export function parseCopilotModels(body: unknown): ModelDefinition[] {
+function collectModels(body: unknown, lenient: boolean): ModelDefinition[] {
   const seen = new Set<string>();
   const models: ModelDefinition[] = [];
   for (const model of modelEntries(body)) {
     const id = text(model.id ?? model.name);
     if (!id || seen.has(id)) continue;
-    // 目录同时包含补全与内部模型;只保留模型选择器启用的对话模型。
-    if (model.model_picker_enabled === false) continue;
+    // 严格档：目录同时包含补全与内部模型，只保留模型选择器启用的对话模型。
+    if (!lenient && model.model_picker_enabled === false) continue;
     if (text(model.vendor) === "Experimental") continue;
     const caps = object(model.capabilities);
     const type = text(caps?.type);
     if (type !== null && type !== "chat") continue;
+    // 宽松档还要求端点声明，避免把目录里遗留的、无可用端点的老模型当成可用模型。
+    if (lenient) {
+      const endpoints = strings(model.supported_endpoints);
+      if (
+        !endpoints.includes("/chat/completions") &&
+        !endpoints.includes("/responses") &&
+        !endpoints.includes("ws:/responses")
+      ) continue;
+    }
     seen.add(id);
     const maxOutputTokens = number(object(caps?.limits)?.max_output_tokens);
     models.push({
@@ -119,6 +128,14 @@ export function parseCopilotModels(body: unknown): ModelDefinition[] {
     });
   }
   return models;
+}
+
+export function parseCopilotModels(body: unknown): ModelDefinition[] {
+  const strict = collectModels(body, false);
+  // GitHub 对非官方客户端会把目录里所有模型都标成 model_picker_enabled=false，
+  // 严格档因此一个都留不下。此时回退到宽松档：仍排除实验模型、非 chat 类型与
+  // 无端点的遗留模型，只是不再看 picker 标记。
+  return strict.length > 0 ? strict : collectModels(body, true);
 }
 
 /**

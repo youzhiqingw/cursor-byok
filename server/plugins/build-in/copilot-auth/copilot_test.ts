@@ -190,6 +190,56 @@ Deno.test("model catalog keeps picker chat models and records endpoint plus reas
   });
 });
 
+Deno.test("model catalog falls back when every model has the picker flag off", () => {
+  // GitHub 对非官方客户端把目录里所有模型都标成 picker=false（实测 40 个全 false）。
+  // 严格档为空时必须回退，否则同步模型会报 "no usable models"。
+  const models = parseCopilotModels({
+    data: [
+      {
+        id: "gpt-5.6-luna",
+        name: "GPT-5.6 Luna",
+        vendor: "OpenAI",
+        model_picker_enabled: false,
+        capabilities: {
+          type: "chat",
+          limits: { max_output_tokens: 128_000 },
+          supports: { reasoning_effort: ["low", "medium", "high"] },
+        },
+        supported_endpoints: ["/responses", "ws:/responses"],
+      },
+      {
+        id: "gpt-4o-legacy",
+        name: "GPT-4o legacy",
+        vendor: "Azure OpenAI",
+        model_picker_enabled: false,
+        capabilities: { type: "chat" },
+        supported_endpoints: [], // 无端点：宽松档也要排除
+      },
+      {
+        id: "albatross",
+        name: "Albatross",
+        vendor: "Experimental",
+        model_picker_enabled: false,
+        capabilities: { type: "chat" },
+        supported_endpoints: ["/responses"],
+      },
+      {
+        id: "embedding",
+        name: "Embedding",
+        vendor: "Azure OpenAI",
+        model_picker_enabled: false,
+        capabilities: { type: "embeddings" },
+        supported_endpoints: ["/chat/completions"],
+      },
+    ],
+  });
+  assertEquals(models.map((entry) => entry.id), ["gpt-5.6-luna"]);
+  assertEquals(models[0].privateData, {
+    reasoningEfforts: ["low", "medium", "high"],
+    endpoint: "responses",
+  });
+});
+
 Deno.test("Auto stands beside the models the account lists", async () => {
   const models = await copilotModels.list(
     { resource: snapshot(accountData(null)) },
