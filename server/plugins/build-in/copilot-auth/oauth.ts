@@ -101,11 +101,11 @@ async function poll(sessionValue: JsonValue, context: PluginContext): Promise<OA
     }).toString(),
   });
   const body = parseBody(response.body);
-  if (response.status >= 200 && response.status < 300) {
-    const githubToken = text(body.access_token);
-    if (!githubToken) {
-      return { status: "failed", message: "GitHub token response is missing access_token" };
-    }
+  const githubToken = text(body.access_token);
+  // 拿到 token 才算成功；在此之前先按 body.error 分类。GitHub 设备码流程在
+  // 「等待用户授权」时也返回 HTTP 200，只是 body 里带 error: authorization_pending。
+  // 若把 2xx 一律当成功，会误报 missing access_token 并退回「开始登录」，形成循环。
+  if (githubToken) {
     // 立刻校验 Copilot 权限并顺带取回登录名与配额;上游抖动不阻塞添加。
     let identity: CopilotIdentity | null;
     try {
@@ -143,7 +143,9 @@ async function poll(sessionValue: JsonValue, context: PluginContext): Promise<OA
         message: message ??
           (code
             ? `OAuth error: ${code}`
-            : `GitHub device authorization failed (HTTP ${response.status})`),
+            : response.status >= 200 && response.status < 300
+              ? "GitHub token response is missing access_token"
+              : `GitHub device authorization failed (HTTP ${response.status})`),
       };
   }
 }

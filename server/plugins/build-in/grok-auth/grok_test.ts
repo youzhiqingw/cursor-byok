@@ -240,6 +240,39 @@ Deno.test("device OAuth begins with a host-held session and completes with a res
   assertEquals(requestNumber, 3);
 });
 
+Deno.test("device sign-in classifies body.error before trusting a 2xx status", async () => {
+  const begun = await grokDeviceOAuth.begin(context({
+    fetch: () => ({
+      status: 200,
+      headers: {},
+      body: JSON.stringify({
+        device_code: "device-code",
+        user_code: "ABCD-EFGH",
+        verification_uri: "https://accounts.x.ai/activate",
+        expires_in: 900,
+        interval: 5,
+      }),
+    }),
+  }));
+
+  // 与 GitHub 一致地以 200 承载 pending：不能误判成 missing access_token。
+  const pending = await grokDeviceOAuth.poll(begun.session, context({
+    fetch: () => ({ status: 200, headers: {}, body: JSON.stringify({ error: "authorization_pending" }) }),
+  }));
+  assertEquals(pending, { status: "pending" });
+
+  const slowDown = await grokDeviceOAuth.poll(begun.session, context({
+    fetch: () => ({ status: 200, headers: {}, body: JSON.stringify({ error: "slow_down" }) }),
+  }));
+  assertEquals(slowDown, { status: "slow-down" });
+
+  // 200 但既无 token 也无 error：仍应给出原诊断信息。
+  const missing = await grokDeviceOAuth.poll(begun.session, context({
+    fetch: () => ({ status: 200, headers: {}, body: JSON.stringify({}) }),
+  }));
+  assertEquals(missing, { status: "failed", message: "xAI token response is missing access_token" });
+});
+
 Deno.test("invoke streams normalized events from the xAI Chat Completions API", async () => {
   const token = jwt({ sub: "user-1" });
   const draft = await credentialDraft({

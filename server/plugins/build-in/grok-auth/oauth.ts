@@ -94,11 +94,11 @@ async function poll(sessionValue: JsonValue, context: PluginContext): Promise<OA
     }).toString(),
   });
   const body = parseBody(response.body);
-  if (response.status >= 200 && response.status < 300) {
-    const accessToken = text(body.access_token);
-    if (!accessToken) {
-      return { status: "failed", message: "xAI token response is missing access_token" };
-    }
+  const accessToken = text(body.access_token);
+  // 拿到 token 才算成功；在此之前先按 body.error 分类。设备码端点对「等待授权」
+  // 用什么状态码各厂商不一致（GitHub 用 200，xAI 用 400），所以不能把 2xx 一律当
+  // 成功，否则一旦上游改成 200 承载 pending，就会误报 missing access_token。
+  if (accessToken) {
     return {
       status: "completed",
       resources: [
@@ -127,7 +127,9 @@ async function poll(sessionValue: JsonValue, context: PluginContext): Promise<OA
         message: message ??
           (code
             ? `OAuth error: ${code}`
-            : `xAI device authorization failed (HTTP ${response.status})`),
+            : response.status >= 200 && response.status < 300
+              ? "xAI token response is missing access_token"
+              : `xAI device authorization failed (HTTP ${response.status})`),
       };
   }
 }

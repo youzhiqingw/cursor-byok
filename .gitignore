@@ -38,3 +38,4 @@ cursor-tab-server/cursor-tab-server-linux-amd64.tar
 # Tauri updater signing keys — never commit
 .tauri-keys/
 *.key
+/.dsh-plugins

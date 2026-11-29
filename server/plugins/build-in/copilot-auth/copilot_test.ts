@@ -463,6 +463,59 @@ Deno.test("device sign-in rejects accounts without Copilot access", async () => 
   assertEquals(requestNumber, 3);
 });
 
+Deno.test("device sign-in treats HTTP 200 authorization_pending as pending, not missing token", async () => {
+  let requestNumber = 0;
+  const flow = context({
+    fetch: (url) => {
+      requestNumber += 1;
+      if (requestNumber === 1) {
+        assertEquals(url, "https://github.com/login/device/code");
+        return {
+          status: 200,
+          headers: {},
+          body: JSON.stringify({
+            device_code: "device-code",
+            user_code: "ABCD-EFGH",
+            verification_uri: "https://github.com/login/device",
+            expires_in: 900,
+            interval: 5,
+          }),
+        };
+      }
+      assertEquals(url, "https://github.com/login/oauth/access_token");
+      // GitHub 返回 200 + authorization_pending（真实行为），不是 400。
+      if (requestNumber === 2) {
+        return {
+          status: 200,
+          headers: {},
+          body: JSON.stringify({ error: "authorization_pending" }),
+        };
+      }
+      return { status: 200, headers: {}, body: JSON.stringify({ access_token: "gho_fresh" }) };
+    },
+  });
+  const begun = await copilotDeviceOAuth.begin(flow);
+  const pending = await copilotDeviceOAuth.poll(begun.session, flow);
+  assertEquals(pending, { status: "pending" });
+
+  // 用户在网页确认后，第二次轮询拿到 token，并成功完成 Copilot 校验。
+  const flow2 = context({
+    fetch: (url) => {
+      if (url === "https://github.com/login/oauth/access_token") {
+        return { status: 200, headers: {}, body: JSON.stringify({ access_token: "gho_fresh" }) };
+      }
+      assertEquals(url, "https://api.github.com/copilot_internal/user");
+      return {
+        status: 200,
+        headers: {},
+        body: JSON.stringify({ login: "octocat", access_token: "gho_fresh" }),
+      };
+    },
+  });
+  const completed = await copilotDeviceOAuth.poll(begun.session, flow2);
+  assert(completed.status === "completed", `expected completed, received ${completed.status}`);
+});
+
 Deno.test("invoke streams chat completions with reasoning effort and initiator headers", async () => {
   let requestBody = "";
   let requestHeaders: Record<string, string> = {};
