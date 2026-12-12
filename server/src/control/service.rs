@@ -26,7 +26,8 @@ use crate::{
     provider::{is_valid_response_event, ModelEvent, Provider},
     store::{
         CommitSettings, DesktopSettings, ExternalApiSettings, PortSettings, ProxySettings,
-        ProxySettingsInput, StatisticsStorage, Store, TabSettings, TokenPricingSettings,
+        ProxySettingsInput, StatisticsRetentionConfig, StatisticsStorage, StatisticsStorageScope,
+        Store, TabSettings, TokenPricingSettings,
     },
     Error, Result,
 };

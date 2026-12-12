@@ -33,21 +33,8 @@ pub struct StatisticsRetentionConfig {
 
 impl StatisticsRetentionConfig {
     fn is_empty(&self) -> bool {
-        self.max_age_days.is_none()
-            && self.max_calls.is_none()
-            && self.max_detail_bytes.is_none()
+        self.max_age_days.is_none() && self.max_calls.is_none() && self.max_detail_bytes.is_none()
     }
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq)]
-pub struct ClearStatisticsInput {
-    pub scope: StatisticsStorageScope,
-    #[serde(default)]
-    pub max_age_days: Option<u32>,
-    #[serde(default)]
-    pub max_calls: Option<u32>,
-    #[serde(default)]
-    pub max_detail_bytes: Option<u64>,
 }
 
 const RETENTION_SETTINGS_KEY: &str = "statistics_retention";
@@ -109,8 +96,7 @@ impl Store {
                 self.delete_traces_by_age(bounds.max_age_days).await?;
                 self.delete_calls_by_age(bounds.max_age_days).await?;
                 self.delete_calls_by_limit(bounds.max_calls).await?;
-                self.delete_calls_by_bytes(bounds.max_detail_bytes)
-                    .await?;
+                self.delete_calls_by_bytes(bounds.max_detail_bytes).await?;
             }
             (StatisticsStorageScope::Details, None) => {
                 let mut tx = self.pool.begin().await?;
@@ -120,8 +106,7 @@ impl Store {
             (StatisticsStorageScope::Details, Some(bounds)) => {
                 self.delete_calls_by_age(bounds.max_age_days).await?;
                 self.delete_calls_by_limit(bounds.max_calls).await?;
-                self.delete_calls_by_bytes(bounds.max_detail_bytes)
-                    .await?;
+                self.delete_calls_by_bytes(bounds.max_detail_bytes).await?;
             }
         }
         self.compact_database().await?;
@@ -129,12 +114,11 @@ impl Store {
     }
 
     pub async fn retention_config(&self) -> Result<StatisticsRetentionConfig> {
-        let value: Option<String> = sqlx::query_scalar(
-            "SELECT value_json FROM service_settings WHERE setting_key = ?",
-        )
-        .bind(RETENTION_SETTINGS_KEY)
-        .fetch_optional(&self.pool)
-        .await?;
+        let value: Option<String> =
+            sqlx::query_scalar("SELECT value_json FROM service_settings WHERE setting_key = ?")
+                .bind(RETENTION_SETTINGS_KEY)
+                .fetch_optional(&self.pool)
+                .await?;
         let Some(value) = value else {
             return Ok(StatisticsRetentionConfig::default());
         };

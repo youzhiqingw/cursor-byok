@@ -61,7 +61,9 @@ pub async fn clear_storage(
     let input = input.map(|Json(input)| input).unwrap_or_default();
     let scope = input.scope;
     let retention = input.retention();
-    Ok(Json(service.clear_statistics_storage(scope, retention).await?))
+    Ok(Json(
+        service.clear_statistics_storage(scope, retention).await?,
+    ))
 }
 
 pub async fn get_retention(
@@ -77,7 +79,7 @@ pub async fn update_retention(
     Ok(Json(service.set_retention_config(config).await?))
 }
 
-#[derive(Deserialize)]
+#[derive(Default, Deserialize)]
 pub struct ClearStorageInput {
     #[serde(default)]
     pub scope: StatisticsStorageScope,

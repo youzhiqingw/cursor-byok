@@ -59,7 +59,8 @@
     "wait-on": "^9.0.1"
   },
   "overrides": {
-    "dompurify": "3.4.17"
+    "cross-spawn": "7.1.2",
+    "dompurify": "3.5.1"
   },
   "repository": {
     "type": "git",
