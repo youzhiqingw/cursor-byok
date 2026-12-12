@@ -309,7 +309,17 @@ impl CallRecorder {
             )
             .await?;
         self.inner.finished.store(true, Ordering::Release);
+        drop(attempt);
+        Self::spawn_retention_check(self.inner.store.clone());
         Ok(())
+    }
+
+    fn spawn_retention_check(store: Store) {
+        tokio::spawn(async move {
+            if let Err(error) = store.enforce_retention().await {
+                tracing::warn!(%error, "failed to enforce observability retention limits");
+            }
+        });
     }
 
     async fn flush_generation(&self, generation: u64) -> Result<()> {

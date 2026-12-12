@@ -121,9 +121,18 @@ export interface ExternalApiSettings {
 export interface StatisticsStorage {
   call_count: number;
   trace_count: number;
+  database_bytes: number;
+  detail_bytes: number;
+  summary_bytes: number;
 }
 
 export type StatisticsStorageScope = "details" | "all";
+
+export interface StatisticsRetentionConfig {
+  max_age_days: number | null;
+  max_calls: number | null;
+  max_detail_bytes: number | null;
+}
 
 export type ProxyMode = "default" | "custom";
 
@@ -566,7 +575,9 @@ export const api = {
   externalApiSettings: () => request<ExternalApiSettings>("/settings/external-api"),
   setExternalApiSettings: (settings: ExternalApiSettings) => request<ExternalApiSettings>("/settings/external-api", { method: "PUT", body: JSON.stringify(settings) }),
   statisticsStorage: () => request<StatisticsStorage>("/settings/storage/statistics"),
-  clearStatisticsStorage: (scope: StatisticsStorageScope) => request<StatisticsStorage>("/settings/storage/statistics", { method: "DELETE", body: JSON.stringify({ scope }) }),
+  clearStatisticsStorage: (input: { scope: StatisticsStorageScope; max_age_days?: number | null; max_calls?: number | null; max_detail_bytes?: number | null }) => request<StatisticsStorage>("/settings/storage/statistics", { method: "DELETE", body: JSON.stringify(input) }),
+  storageRetention: () => request<StatisticsRetentionConfig>("/settings/storage/retention"),
+  setStorageRetention: (config: StatisticsRetentionConfig) => request<StatisticsRetentionConfig>("/settings/storage/retention", { method: "PUT", body: JSON.stringify(config) }),
   proxySettings: () => request<ProxySettings>("/settings/proxy"),
   setProxySettings: (settings: ProxySettingsInput) => request<ProxySettings>("/settings/proxy", { method: "PUT", body: JSON.stringify(settings) }),
   tabSettings: () => request<TabSettings>("/settings/tab"),

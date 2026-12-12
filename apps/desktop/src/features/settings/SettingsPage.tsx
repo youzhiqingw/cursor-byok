@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type ProxySettings, type ProxySettingsInput, type StatisticsStorage, type StatisticsStorageScope, type TabSettings } from "../../shared/api";
+import { api, type ProxySettings, type ProxySettingsInput, type StatisticsRetentionConfig, type StatisticsStorage, type StatisticsStorageScope, type TabSettings } from "../../shared/api";
 import { PageContent } from "../../shell/layout/PageContent";
 import { LegacyModelImport } from "../models/LegacyModelImport";
 import { AppLifecycleSettingsCard } from "./AppLifecycleSettingsCard";
@@ -32,6 +32,14 @@ export function SettingsPage() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearScope, setClearScope] = useState<StatisticsStorageScope>("details");
   const [clearing, setClearing] = useState(false);
+  const [retention, setRetention] = useState<StatisticsRetentionConfig>({ max_age_days: null, max_calls: null, max_detail_bytes: null });
+  const [editingRetention, setEditingRetention] = useState(false);
+  const [savingRetention, setSavingRetention] = useState(false);
+  const [ageDraft, setAgeDraft] = useState("");
+  const [callsDraft, setCallsDraft] = useState("");
+  const [bytesDraft, setBytesDraft] = useState("");
+  const [clearAgeDraft, setClearAgeDraft] = useState("");
+  const [clearCallsDraft, setClearCallsDraft] = useState("");
   const [outboundProxy, setOutboundProxy] = useState<ProxySettings | null>(null);
   const [proxyDraft, setProxyDraft] = useState<ProxySettingsInput>({ mode: "default", address: "", auth_enabled: false, username: "", password: "" });
   const [editingProxy, setEditingProxy] = useState(false);
@@ -43,6 +51,7 @@ export function SettingsPage() {
   useEffect(() => {
     const report = (cause: unknown) => message(cause instanceof Error ? cause.message : String(cause));
     void api.statisticsStorage().then(setStorage).catch(report);
+    void api.storageRetention().then((next) => setRetention(next)).catch(report);
     void api.proxySettings().then((next) => {
       setOutboundProxy(next);
       setProxyDraft({ mode: next.mode, address: next.address, auth_enabled: next.auth_enabled, username: next.username, password: "" });
@@ -91,11 +100,72 @@ export function SettingsPage() {
     setServicePort(String(ports.service_port));
     setEditingPorts(false);
   };
+  const retentionSummary = () => {
+    const parts: string[] = [];
+    if (retention.max_age_days != null) parts.push(t("{days} 天", { days: retention.max_age_days }));
+    if (retention.max_calls != null) parts.push(t("{calls} 条", { calls: retention.max_calls }));
+    if (retention.max_detail_bytes != null) parts.push(formatBytes(retention.max_detail_bytes));
+    return parts.length ? parts.join(" · ") : t("未设置");
+  };
+  const formatBytes = (value: number) => {
+    const units = ["B", "KB", "MB", "GB"];
+    let amount = value;
+    let unit = 0;
+    while (amount >= 1024 && unit < units.length - 1) {
+      amount /= 1024;
+      unit += 1;
+    }
+    return `${amount.toFixed(unit === 0 ? 0 : 1)} ${units[unit]}`;
+  };
+  const parseOptional = (value: string, label: string) => {
+    const text = value.trim();
+    if (!text) return null;
+    const parsed = Number(text);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      throw new Error(`${label}${t("必须是非负数")}`);
+    }
+    return parsed;
+  };
+  const startEditRetention = () => {
+    setAgeDraft(retention.max_age_days == null ? "" : String(retention.max_age_days));
+    setCallsDraft(retention.max_calls == null ? "" : String(retention.max_calls));
+    setBytesDraft(retention.max_detail_bytes == null ? "" : String(retention.max_detail_bytes));
+    setEditingRetention(true);
+  };
+  const cancelEditRetention = () => {
+    setEditingRetention(false);
+  };
+  const saveRetention = async () => {
+    try {
+      setSavingRetention(true);
+      const next: StatisticsRetentionConfig = {
+        max_age_days: parseOptional(ageDraft, t("保留天数")),
+        max_calls: parseOptional(callsDraft, t("最大调用数")),
+        max_detail_bytes: parseOptional(bytesDraft, t("明细容量上限")),
+      };
+      const saved = await api.setStorageRetention(next);
+      setRetention(saved);
+      setEditingRetention(false);
+      message(t("保留策略已保存"));
+    } catch (cause) {
+      message(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setSavingRetention(false);
+    }
+  };
   const clearStorage = async () => {
     try {
       setClearing(true);
-      setStorage(await api.clearStatisticsStorage(clearScope));
+      const max_age_days = parseOptional(clearAgeDraft, t("保留天数"));
+      const max_calls = parseOptional(clearCallsDraft, t("最大调用数"));
+      setStorage(await api.clearStatisticsStorage({
+        scope: clearScope,
+        max_age_days,
+        max_calls,
+      }));
       setConfirmClear(false);
+      setClearAgeDraft("");
+      setClearCallsDraft("");
       await appStore.refresh();
       message(clearScope === "all" ? t("全部统计数据已清理") : t("详细记录已清理"));
     } catch (cause) {
@@ -280,16 +350,52 @@ export function SettingsPage() {
         <div className={styles.storageRow}>
           <div>
             <strong>{t("统计数据")}</strong>
-            <small>{storage ? t("调用记录 {calls} 条 · 追踪记录 {traces} 条", { calls: storage.call_count, traces: storage.trace_count }) : t("计算中…")}</small>
+            <small>{storage
+              ? t("数据库 {size} · 调用记录 {calls} 条 · 追踪记录 {traces} 条", {
+                size: formatBytes(storage.database_bytes),
+                calls: storage.call_count,
+                traces: storage.trace_count,
+              })
+              : t("计算中…")}
+            </small>
+            <small>{storage
+              ? t("明细内容 {detail} · 汇总记录 {summary}", {
+                detail: formatBytes(storage.detail_bytes),
+                summary: formatBytes(storage.summary_bytes),
+              })
+              : ""}
+            </small>
+            <small>{t("保留策略：{summary}", { summary: retentionSummary() })}
+            </small>
           </div>
-          <button
-            type="button"
-            className={styles.textButton}
-            onClick={() => { setClearScope("details"); setConfirmClear(true); }}
-          >
-            {t("清理存储空间")}
-          </button>
+          <div className={styles.cardActions}>
+            <button type="button" className={styles.textButton} onClick={startEditRetention}>
+              {t("编辑保留策略")}
+            </button>
+            <button type="button" className={styles.textButton} onClick={() => { setClearScope("details"); setConfirmClear(true); }}>
+              {t("清理存储空间")}
+            </button>
+          </div>
         </div>
+        {editingRetention && (
+          <div className={styles.portFields} style={{ padding: "0 16px 16px" }}>
+            <FormField label={t("最大保留天数")} hint={t("留空表示不限时间；例如 30 表示只保留最近 30 天。")}>
+              <TextInput type="number" min={0} value={ageDraft} onChange={(event) => setAgeDraft(event.target.value)} />
+            </FormField>
+            <FormField label={t("最大调用数")} hint={t("留空表示不限数量；超出后自动清理最旧的调用记录。")}>
+              <TextInput type="number" min={0} value={callsDraft} onChange={(event) => setCallsDraft(event.target.value)} />
+            </FormField>
+            <FormField label={t("明细容量上限 (字节)")} hint={t("留空表示不限容量；例如 1073741824 表示 1 GB。")}>
+              <TextInput type="number" min={0} value={bytesDraft} onChange={(event) => setBytesDraft(event.target.value)} />
+            </FormField>
+            <div className={styles.cardActions}>
+              <Button size="small" disabled={savingRetention} onClick={cancelEditRetention}>{t("取消")}</Button>
+              <Button variant="primary" size="small" disabled={savingRetention} onClick={() => void saveRetention()}>
+                {savingRetention ? t("保存中…") : t("保存")}
+              </Button>
+            </div>
+          </div>
+        )}
       </TitledCard>
       <ConfirmDialog
         open={confirmClear}
@@ -310,6 +416,12 @@ export function SettingsPage() {
             ]}
             onChange={(value) => setClearScope(value as StatisticsStorageScope)}
           />
+          <FormField label={t("保留最近天数")} hint={t("留空表示不按时间筛选；例如 7 表示只清理 7 天以前的记录。")}>
+            <TextInput type="number" min={0} value={clearAgeDraft} onChange={(event) => setClearAgeDraft(event.target.value)} />
+          </FormField>
+          <FormField label={t("保留最近调用数")} hint={t("留空表示不按数量筛选；例如 100 表示只清理超出最近 100 条的记录。")}>
+            <TextInput type="number" min={0} value={clearCallsDraft} onChange={(event) => setClearCallsDraft(event.target.value)} />
+          </FormField>
           <small>{clearDescription}</small>
         </div>
       </ConfirmDialog>

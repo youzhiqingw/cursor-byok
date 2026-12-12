@@ -14,6 +14,7 @@ use super::{migrations, writer::WriteCoordinator};
 pub struct Store {
     pub(crate) pool: SqlitePool,
     pub(crate) writes: WriteCoordinator,
+    pub(crate) database_path: std::path::PathBuf,
 }
 
 impl Store {
@@ -33,6 +34,7 @@ impl Store {
         Ok(Self {
             pool,
             writes: WriteCoordinator::default(),
+            database_path,
         })
     }
 

@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::store::{
     CommitPromptLocale, CommitSettings, DesktopSettings, ExternalApiSettings, PortSettings,
-    ProxySettings, ProxySettingsInput, StatisticsStorage, StatisticsStorageScope, TabSettings,
-    TokenPricingSettings,
+    ProxySettings, ProxySettingsInput, StatisticsRetentionConfig, StatisticsStorage,
+    StatisticsStorageScope, TabSettings, TokenPricingSettings,
 };
 
 use super::{ControlService, ObservabilitySettings};
@@ -58,18 +58,51 @@ pub async fn clear_storage(
     State(service): State<ControlService>,
     input: Option<Json<ClearStorageInput>>,
 ) -> Result<Json<StatisticsStorage>> {
-    let scope = input.map(|Json(input)| input.scope).unwrap_or_default();
-    let storage = match scope {
-        StatisticsStorageScope::Details => service.clear_statistics_storage().await?,
-        StatisticsStorageScope::All => service.clear_all_statistics_storage().await?,
-    };
-    Ok(Json(storage))
+    let input = input.map(|Json(input)| input).unwrap_or_default();
+    let scope = input.scope;
+    let retention = input.retention();
+    Ok(Json(service.clear_statistics_storage(scope, retention).await?))
+}
+
+pub async fn get_retention(
+    State(service): State<ControlService>,
+) -> Result<Json<StatisticsRetentionConfig>> {
+    Ok(Json(service.retention_config().await?))
+}
+
+pub async fn update_retention(
+    State(service): State<ControlService>,
+    Json(config): Json<StatisticsRetentionConfig>,
+) -> Result<Json<StatisticsRetentionConfig>> {
+    Ok(Json(service.set_retention_config(config).await?))
 }
 
 #[derive(Deserialize)]
 pub struct ClearStorageInput {
     #[serde(default)]
     pub scope: StatisticsStorageScope,
+    #[serde(default)]
+    pub max_age_days: Option<u32>,
+    #[serde(default)]
+    pub max_calls: Option<u32>,
+    #[serde(default)]
+    pub max_detail_bytes: Option<u64>,
+}
+
+impl ClearStorageInput {
+    fn retention(&self) -> Option<StatisticsRetentionConfig> {
+        if self.max_age_days.is_none()
+            && self.max_calls.is_none()
+            && self.max_detail_bytes.is_none()
+        {
+            return None;
+        }
+        Some(StatisticsRetentionConfig {
+            max_age_days: self.max_age_days,
+            max_calls: self.max_calls,
+            max_detail_bytes: self.max_detail_bytes,
+        })
+    }
 }
 
 pub async fn get_proxy(State(service): State<ControlService>) -> Result<Json<ProxySettings>> {

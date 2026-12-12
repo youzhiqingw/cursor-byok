@@ -678,12 +678,24 @@ impl ControlService {
         self.store.statistics_storage().await
     }
 
-    pub async fn clear_statistics_storage(&self) -> Result<StatisticsStorage> {
-        self.store.clear_statistics_storage().await
+    pub async fn retention_config(&self) -> Result<StatisticsRetentionConfig> {
+        self.store.retention_config().await
     }
 
-    pub async fn clear_all_statistics_storage(&self) -> Result<StatisticsStorage> {
-        self.store.clear_all_statistics_storage().await
+    pub async fn set_retention_config(
+        &self,
+        config: StatisticsRetentionConfig,
+    ) -> Result<StatisticsRetentionConfig> {
+        self.store.set_retention_config(config).await?;
+        Ok(config)
+    }
+
+    pub async fn clear_statistics_storage(
+        &self,
+        scope: StatisticsStorageScope,
+        retention: impl Into<Option<StatisticsRetentionConfig>>,
+    ) -> Result<StatisticsStorage> {
+        self.store.clear_statistics_storage(scope, retention).await
     }
 
     pub async fn proxy_settings(&self) -> Result<ProxySettings> {
